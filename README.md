@@ -4,10 +4,10 @@
   <p><strong>A calm, friendly, self-hosted Docker &amp; Compose workbench.</strong><br />Fast &amp; lightweight &middot; Multi-host &middot; CVE Safe-Pull &middot; Self-updating &middot; MIT licensed</p>
 
   <p>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
+    <a href="https://github.com/rahbut/docking/actions/workflows/ci.yml"><img src="https://github.com/rahbut/docking/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://github.com/rahbut/docking/pkgs/container/docking"><img src="https://img.shields.io/badge/image-ghcr.io%2Frahbut%2Fdocking-2496ED?logo=docker&logoColor=white" alt="GHCR Image" /></a>
     <img src="https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-informational" alt="Platforms" />
-    <img src="https://img.shields.io/badge/image-ghcr.io%2Frahbut%2Fdocking-2496ED?logo=docker&logoColor=white" alt="GHCR Image" />
-    <img src="https://img.shields.io/badge/built%20with-Go%20%2B%20Svelte%205-00ADD8" alt="Go + Svelte 5" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License" /></a>
   </p>
 </div>
 
