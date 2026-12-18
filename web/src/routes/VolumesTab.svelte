@@ -4,13 +4,19 @@
   import { api, formatBytes, type VolumeDetail, type VolumeSummary } from "../lib/api/client";
   import { appStore } from "../lib/stores/app.svelte";
   import FileBrowser from "../lib/components/FileBrowser.svelte";
+  import SplitButton from "../lib/components/SplitButton.svelte";
 
   let volumes = $state<VolumeSummary[]>([]);
   let loading = $state(true);
   let search = $state("");
-  let filter = $state<"all" | "used" | "unused">("all");
+  let filter = $state<"all" | "used" | "unused" | "anonymous">("all");
   let notice = $state("");
   let errorMsg = $state("");
+
+  function isAnonymous(v: VolumeSummary): boolean {
+    if (typeof v.anonymous === "boolean") return v.anonymous;
+    return Boolean(v.labels && "com.docker.volume.anonymous" in v.labels);
+  }
 
   // Create volume modal
   let createOpen = $state(false);
@@ -26,6 +32,7 @@
     volumes.filter((v) => {
       if (filter === "used" && !v.inUse) return false;
       if (filter === "unused" && v.inUse) return false;
+      if (filter === "anonymous" && !isAnonymous(v)) return false;
       const q = search.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -88,20 +95,28 @@
     }
   }
 
-  async function handlePrune() {
+  async function handlePrune(all: boolean) {
     const ok = await appStore.confirm({
-      title: "Prune unused volumes",
-      message: "Remove all unused anonymous Docker volumes? Data inside them will be permanently lost.",
-      confirmLabel: "Prune Volumes",
-      tone: "warning",
+      title: all ? "Prune all unused volumes" : "Prune anonymous volumes",
+      message: all
+        ? "Remove all unused Docker volumes, including named volumes? All data stored inside them will be permanently lost."
+        : "Remove all unused anonymous Docker volumes? Named volumes will be kept, and data inside removed anonymous volumes will be permanently lost.",
+      confirmLabel: all ? "Prune All" : "Prune Anonymous",
+      tone: all ? "danger" : "warning",
     });
     if (!ok) return;
     errorMsg = "";
     notice = "";
     try {
-      const res = await api.pruneVolumes(false, appStore.envId);
-      notice = `Pruned ${res.deletedCount} volumes · Reclaimed ${formatBytes(res.spaceReclaimed)}`;
+      const res = await api.pruneVolumes(all, appStore.envId);
       await loadVolumes();
+      const unit = res.deletedCount === 1 ? "volume" : "volumes";
+      if (!all && res.deletedCount === 0 && volumes.some((v) => !v.inUse)) {
+        notice =
+          'No unused anonymous volumes to prune · Use "Prune All Unused" from the dropdown to remove named volumes';
+      } else {
+        notice = `Pruned ${res.deletedCount} ${unit} · Reclaimed ${formatBytes(res.spaceReclaimed)}`;
+      }
     } catch (err) {
       errorMsg = err instanceof Error ? err.message : "Prune failed";
     }
@@ -126,7 +141,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <div class="flex items-center gap-1 mr-2">
-        {#each ["all", "used", "unused"] as const as f}
+        {#each ["all", "used", "unused", "anonymous"] as const as f}
           <button
             class="pill-tab capitalize {filter === f ? 'active' : ''}"
             onclick={() => (filter = f)}
@@ -135,10 +150,27 @@
           </button>
         {/each}
       </div>
-      <button class="btn btn-normal btn-sm" onclick={handlePrune}>
+      <SplitButton
+        size="sm"
+        title="Remove unused anonymous volumes"
+        onclick={() => handlePrune(false)}
+        items={[
+          {
+            label: "Prune Anonymous",
+            description: "Remove unused anonymous volumes only",
+            onclick: () => handlePrune(false),
+          },
+          {
+            label: "Prune All Unused",
+            description: "Remove every unused volume, including named volumes",
+            tone: "danger",
+            onclick: () => handlePrune(true),
+          },
+        ]}
+      >
         <Sparkles class="h-3.5 w-3.5" />
-        Prune Unused
-      </button>
+        Prune
+      </SplitButton>
       <button class="btn btn-primary btn-sm" onclick={() => (createOpen = true)}>
         <Plus class="h-3.5 w-3.5" />
         New Volume
@@ -196,6 +228,10 @@
               {#if v.inUse}
                 <span class="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[12.5px] font-medium text-emerald-400">
                   {v.containers.slice(0, 2).join(", ")}{v.containers.length > 2 ? ` +${v.containers.length - 2}` : ""}
+                </span>
+              {:else if isAnonymous(v)}
+                <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[12.5px] font-medium text-amber-400">
+                  Anonymous
                 </span>
               {:else}
                 <span class="inline-flex items-center rounded-full border border-slate-500/30 bg-slate-500/15 px-2.5 py-0.5 text-[12.5px] font-medium text-slate-400">

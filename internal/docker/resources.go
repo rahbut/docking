@@ -236,6 +236,13 @@ func (p *LocalDockerProvider) PruneImages(ctx context.Context, all bool) (PruneR
 
 // ─── Volumes ──────────────────────────────────────────────────────────────────
 
+const anonymousVolumeLabel = "com.docker.volume.anonymous"
+
+func isAnonymousVolume(labels map[string]string) bool {
+	_, ok := labels[anonymousVolumeLabel]
+	return ok
+}
+
 func (p *LocalDockerProvider) ListVolumes(ctx context.Context) ([]VolumeSummary, error) {
 	resp, err := p.cli.VolumeList(ctx, volume.ListOptions{})
 	if err != nil {
@@ -273,6 +280,7 @@ func (p *LocalDockerProvider) ListVolumes(ctx context.Context) ([]VolumeSummary,
 			Labels:     v.Labels,
 			Containers: ctrs,
 			InUse:      len(ctrs) > 0,
+			Anonymous:  isAnonymousVolume(v.Labels),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -298,6 +306,7 @@ func (p *LocalDockerProvider) InspectVolume(ctx context.Context, name string) (*
 			CreatedAt:  v.CreatedAt,
 			Labels:     v.Labels,
 			Containers: []string{},
+			Anonymous:  isAnonymousVolume(v.Labels),
 		},
 		Raw: v,
 	}, nil
@@ -327,6 +336,7 @@ func (p *LocalDockerProvider) CreateVolume(ctx context.Context, name, driver str
 		CreatedAt:  v.CreatedAt,
 		Labels:     v.Labels,
 		Containers: []string{},
+		Anonymous:  isAnonymousVolume(v.Labels),
 	}, nil
 }
 

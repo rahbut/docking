@@ -159,6 +159,7 @@ type VolumeSummary struct {
 	Labels     map[string]string `json:"labels,omitempty"`
 	Containers []string          `json:"containers"`
 	InUse      bool              `json:"inUse"`
+	Anonymous  bool              `json:"anonymous"`
 }
 
 // VolumeDetail wraps full volume inspect data.

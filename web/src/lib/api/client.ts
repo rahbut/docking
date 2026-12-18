@@ -373,6 +373,7 @@ export interface VolumeSummary {
   labels?: Record<string, string>;
   containers: string[];
   inUse: boolean;
+  anonymous?: boolean;
 }
 
 export interface VolumeDetail {

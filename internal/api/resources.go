@@ -177,7 +177,11 @@ func (s *Server) handlePruneVolumes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	s.recordAudit(r.Context(), r, provider.ID(), "volume", "", "prune", "ok")
+	action := "prune"
+	if req.All {
+		action = "prune_all"
+	}
+	s.recordAudit(r.Context(), r, provider.ID(), "volume", "", action, "ok")
 	writeJSON(w, http.StatusOK, res)
 }
 
