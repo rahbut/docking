@@ -374,13 +374,44 @@
     }
   }
 
-  async function copyAgentSnippet() {
+  async function copyToClipboard(text: string): Promise<boolean> {
+    if (window.isSecureContext && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to execCommand fallback
+      }
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "0";
+    ta.style.left = "-9999px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
+    ta.select();
+    ta.setSelectionRange(0, text.length);
     try {
-      await navigator.clipboard.writeText(agentComposeSnippet);
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      document.body.removeChild(ta);
+    }
+  }
+
+  async function copyAgentSnippet() {
+    if (await copyToClipboard(agentComposeSnippet)) {
+      envError = "";
       copiedSnippet = true;
       setTimeout(() => (copiedSnippet = false), 2000);
-    } catch {
-      // ignore
+    } else {
+      envError = window.isSecureContext
+        ? "Could not copy automatically — select the compose.yaml text and copy it manually."
+        : "Browser blocked clipboard access over plain HTTP (requires HTTPS or localhost) — select the compose.yaml text and copy it manually.";
     }
   }
 
@@ -556,12 +587,14 @@
 
   async function copyToken() {
     if (!newlyCreatedToken) return;
-    try {
-      await navigator.clipboard.writeText(newlyCreatedToken);
+    if (await copyToClipboard(newlyCreatedToken)) {
+      tokenError = "";
       copied = true;
       setTimeout(() => (copied = false), 2000);
-    } catch {
-      // ignore
+    } else {
+      tokenError = window.isSecureContext
+        ? "Could not copy automatically — select the token and copy it manually."
+        : "Browser blocked clipboard access over plain HTTP (requires HTTPS or localhost) — select the token and copy it manually.";
     }
   }
 </script>
@@ -1234,7 +1267,7 @@
             <code class="flex-1 overflow-x-auto rounded-lg bg-[#070a10] px-3 py-2 font-mono text-[12.5px] text-[#f0f6fc]">
               {newlyCreatedToken}
             </code>
-            <button class="btn btn-normal btn-sm" onclick={copyToken}>
+            <button type="button" class="btn btn-normal btn-sm" onclick={copyToken}>
               {#if copied}
                 <Check class="h-3.5 w-3.5 text-emerald-400" />
                 Copied
