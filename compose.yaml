@@ -1,0 +1,13 @@
+services:
+  docking:
+    image: ghcr.io/rahbut/docking:latest
+    container_name: docking
+    restart: unless-stopped
+    ports:
+      - "5002:5002"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - /opt/stacks:/opt/stacks
+    environment:
+      - DOCKING_STACKS_DIR=/opt/stacks

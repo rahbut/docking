@@ -1,0 +1,22 @@
+# Binaries
+/bin/
+/dist/
+/docking
+
+# Data & runtime
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Frontend
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+
+# OS & Editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
