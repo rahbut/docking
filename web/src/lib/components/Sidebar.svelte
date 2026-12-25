@@ -110,7 +110,7 @@
       title="Home — All Stacks & System Pulse"
     >
       <img
-        src="/favicon-192x192.png"
+        src="/logo.png"
         alt="Docking"
         class="h-10 w-10 shrink-0 object-contain drop-shadow-sm"
       />

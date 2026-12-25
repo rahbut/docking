@@ -55,7 +55,7 @@
   <div class="shadow-box big-padding w-full max-w-md">
     <div class="flex flex-col items-center text-center mb-7">
       <img
-        src="/favicon-192x192.png"
+        src="/logo.png"
         alt="Docking"
         class="mb-3 h-16 w-16 object-contain drop-shadow-md"
       />

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe966"/>
+      <stop offset="50%" stop-color="#ffc51f"/>
+      <stop offset="100%" stop-color="#f29c0a"/>
+    </linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffd233"/>
+      <stop offset="100%" stop-color="#e58e07"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Bold 3-point emoji-style crown -->
+  <path d="M9.5 48.5 L6.5 21 L21.5 32.5 L32 11.5 L42.5 32.5 L57.5 21 L54.5 48.5 Z"
+        fill="url(#body)" stroke="#9e5305" stroke-width="2.8" stroke-linejoin="round"/>
+
+  <!-- Subtle warm highlight facets -->
+  <path d="M9.8 25.5 L12.5 45 L17.5 45 L15 29.8 Z" fill="#fff4b0" opacity="0.62"/>
+  <path d="M32 16 L24.2 35.8 L29.2 35.8 L32 23.2 Z" fill="#fff4b0" opacity="0.72"/>
+
+  <!-- Bottom band -->
+  <rect x="8.2" y="45.5" width="47.6" height="12.5" rx="4.5"
+        fill="url(#band)" stroke="#9e5305" stroke-width="2.8" stroke-linejoin="round"/>
+  <line x1="12.8" y1="49.2" x2="51.2" y2="49.2" stroke="#ffee94" stroke-width="2.1" stroke-linecap="round" opacity="0.82"/>
+
+  <!-- Rounded crown tips -->
+  <circle cx="7.4" cy="19.6" r="4.9" fill="#ffe34f" stroke="#9e5305" stroke-width="2.6"/>
+  <circle cx="56.6" cy="19.6" r="4.9" fill="#ffe34f" stroke="#9e5305" stroke-width="2.6"/>
+  <circle cx="32" cy="10.2" r="5.6" fill="#ffe34f" stroke="#9e5305" stroke-width="2.7"/>
+
+  <!-- Tiny glossy dots -->
+  <circle cx="6.1" cy="18.1" r="1.4" fill="#fff9cf"/>
+  <circle cx="55.3" cy="18.1" r="1.4" fill="#fff9cf"/>
+  <circle cx="30.4" cy="8.5" r="1.7" fill="#fff9cf"/>
+</svg>
