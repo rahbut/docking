@@ -133,7 +133,11 @@
           </div>
         {:else}
           <div class="flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-[#575c62]">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            {#if appStore.anyEnvProbing}
+              <Loader2 class="h-3 w-3 animate-spin text-[#74c2ff] shrink-0" />
+            {:else}
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+            {/if}
             <span class="truncate">
               {appStore.environments.filter((e) => e.connected).length}/{appStore.environments.length} hosts
             </span>
@@ -166,7 +170,7 @@
             <span class="truncate">All Hosts</span>
           {:else}
             {@const cur = appStore.environments.find((e) => e.id === appStore.selectedEnvId)}
-            {#if appStore.isEnvRestarting(appStore.selectedEnvId)}
+            {#if appStore.isEnvRestarting(appStore.selectedEnvId) || appStore.isEnvProbing(appStore.selectedEnvId)}
               <Loader2 class="h-3.5 w-3.5 animate-spin text-[#74c2ff] shrink-0" />
             {:else}
               <span
@@ -216,7 +220,7 @@
               onclick={() => pickHost(env.id)}
             >
               <span class="flex items-center gap-2 min-w-0">
-                {#if appStore.isEnvRestarting(env.id)}
+                {#if appStore.isEnvRestarting(env.id) || appStore.isEnvProbing(env.id)}
                   <Loader2 class="h-3 w-3 animate-spin text-[#74c2ff] shrink-0" />
                 {:else}
                   <span
@@ -293,6 +297,7 @@
         {@const collapsed = Boolean(collapsedHosts[env.id])}
         {@const envRestart = appStore.getEnvRestart(env.id)}
         {@const envRestarting = appStore.isEnvRestarting(env.id)}
+        {@const envProbing = appStore.isEnvProbing(env.id)}
         <div class="mb-2">
           <button
             class="flex w-full items-center justify-between px-2 py-1.5 text-[12px] font-semibold text-slate-500 dark:text-[#8b949e] hover:text-slate-800 dark:hover:text-[#f0f6fc] cursor-pointer"
@@ -304,7 +309,7 @@
               {:else}
                 <ChevronDown class="h-3.5 w-3.5 shrink-0 opacity-70" />
               {/if}
-              {#if envRestarting}
+              {#if envRestarting || envProbing}
                 <Loader2 class="h-3 w-3 animate-spin text-[#74c2ff] shrink-0" />
               {:else}
                 <span
@@ -315,19 +320,25 @@
               {/if}
               <span class="truncate">{appStore.envDisplayName(env.id)}</span>
             </span>
-            <span class="font-mono text-[11px] shrink-0 ml-1 {envRestarting ? 'text-[#74c2ff]' : 'opacity-70'}">
+            <span class="font-mono text-[11px] shrink-0 ml-1 {envRestarting || envProbing ? 'text-[#74c2ff]' : 'opacity-70'}">
               {envRestarting
                 ? envRestart?.phase === "updating"
                   ? "updating"
                   : "restarting"
-                : env.connected
-                  ? group.stacks.length
-                  : "offline"}
+                : envProbing
+                  ? "checking"
+                  : env.connected
+                    ? group.stacks.length
+                    : "offline"}
             </span>
           </button>
 
           {#if !collapsed}
-            {#if !env.connected && !envRestarting}
+            {#if envProbing && !envRestarting}
+              <div class="px-5 py-1.5 text-[12px] text-slate-400 dark:text-[#575c62]">
+                Checking host…
+              </div>
+            {:else if !env.connected && !envRestarting}
               <div class="px-5 py-1.5 text-[12px] text-rose-400/80">
                 Host unreachable
               </div>

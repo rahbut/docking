@@ -121,7 +121,7 @@
             Fleet Hosts
           </span>
           <span class="font-mono text-[12px] text-emerald-400">
-            {appStore.fleetLoading ? "SYNC" : "LIVE"}
+            {appStore.fleetLoading || appStore.anyEnvProbing ? "SYNC" : "LIVE"}
           </span>
         </div>
         <div class="flex items-baseline gap-2">
@@ -135,16 +135,19 @@
         <div class="flex flex-wrap gap-1.5 pt-1">
           {#each fleetHosts as h (h.environment.id)}
             {@const hostRestarting = appStore.isEnvRestarting(h.environment.id)}
+            {@const hostProbing = appStore.isEnvProbing(h.environment.id)}
             <button
               class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#1d2634] bg-slate-50 dark:bg-[#070a10] px-2 py-0.5 text-[12px] text-slate-600 dark:text-[#b1b8c0] hover:border-[#74c2ff]/60 cursor-pointer transition"
               onclick={() => void appStore.selectEnvironment(h.environment.id)}
               title={hostRestarting
                 ? "Restarting Docking agent…"
-                : h.environment.connected
-                  ? `Focus ${appStore.envDisplayName(h.environment.id)}`
-                  : h.environment.error || "Host offline"}
+                : hostProbing
+                  ? "Checking host connectivity…"
+                  : h.environment.connected
+                    ? `Focus ${appStore.envDisplayName(h.environment.id)}`
+                    : h.environment.error || "Host offline"}
             >
-              {#if hostRestarting}
+              {#if hostRestarting || hostProbing}
                 <Loader2 class="h-3 w-3 animate-spin text-[#74c2ff] shrink-0" />
               {:else}
                 <span
@@ -285,10 +288,11 @@
         {@const hostMem = appStore.getFleetHostMemUsage(host)}
         {@const hostRestart = appStore.getEnvRestart(env.id)}
         {@const hostRestarting = appStore.isEnvRestarting(env.id)}
+        {@const hostProbing = appStore.isEnvProbing(env.id)}
         <section class="flex flex-col gap-3.5">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-[#1d2634] pb-2.5">
             <div class="flex flex-wrap items-center gap-2.5">
-              {#if hostRestarting}
+              {#if hostRestarting || hostProbing}
                 <Loader2 class="h-3.5 w-3.5 animate-spin text-[#74c2ff] shrink-0" />
               {:else}
                 <span
@@ -306,6 +310,10 @@
               {#if hostRestarting}
                 <span class="rounded-full border border-[#74c2ff]/35 bg-[#74c2ff]/10 px-2.5 py-0.5 text-[12px] font-medium text-[#74c2ff]">
                   {hostRestart?.phase === "updating" ? "Updating agent…" : "Restarting agent…"}
+                </span>
+              {:else if hostProbing}
+                <span class="text-[13px] text-slate-500 dark:text-[#575c62]">
+                  Checking…
                 </span>
               {:else if env.connected && host.overview?.host}
                 <span class="text-[13px] text-slate-500 dark:text-[#575c62] font-mono">
@@ -326,7 +334,12 @@
             </button>
           </div>
 
-          {#if !env.connected && !hostRestarting}
+          {#if hostProbing && !hostRestarting}
+            <div class="rounded-2xl border border-dashed border-slate-200 dark:border-[#1d2634] px-4 py-5 flex items-center gap-2.5 text-[13.5px] text-slate-500 dark:text-[#575c62]">
+              <Loader2 class="h-4 w-4 animate-spin text-[#74c2ff] shrink-0" />
+              <span>Checking host connectivity…</span>
+            </div>
+          {:else if !env.connected && !hostRestarting}
             <div class="rounded-2xl border border-rose-500/30 bg-rose-500/8 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 text-[14px] text-rose-400">
                 <AlertTriangle class="h-4 w-4 shrink-0" />

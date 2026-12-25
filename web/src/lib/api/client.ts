@@ -80,6 +80,13 @@ export interface FleetOverviewResponse {
   hosts: FleetHostOverview[];
 }
 
+export interface EnvSnapshotResponse {
+  overview: OverviewData;
+  stacks: Stack[];
+  containers: ContainerSummary[];
+  statsHistory?: Record<string, ContainerStats>[];
+}
+
 export interface APITokenRecord {
   id: string;
   userId: number;
@@ -539,6 +546,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   fleetOverview: () => request<FleetOverviewResponse>("/api/v1/fleet/overview"),
+  envSnapshot: (envId = "local") =>
+    request<EnvSnapshotResponse>(`/api/v1/environments/${encodeURIComponent(envId)}/snapshot`),
   fleetCheckAllUpdates: () =>
     request<{ checked: number; updatesFound: number; hostsChecked: number }>(
       "/api/v1/fleet/check-all-updates",

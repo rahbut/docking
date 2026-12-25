@@ -7,6 +7,7 @@ import {
   type EnvironmentStatus,
   type FleetHostOverview,
   type FleetOverviewResponse,
+  type FleetTotals,
   type OverviewData,
   type PortMapping,
   type Stack,
@@ -152,6 +153,7 @@ class AppStore {
   activeConcreteEnvId = $state<string>("local"); // always a concrete env id
   fleet = $state<FleetOverviewResponse | null>(null);
   fleetLoading = $state(false);
+  envProbingById = $state<Record<string, boolean>>({});
   commandPaletteOpen = $state(false);
   createStackOpen = $state(false);
   stackViewMode = $state<"cards" | "list">("cards");
@@ -211,6 +213,7 @@ class AppStore {
   private remoteReloadPolling = new Set<string>();
   private remoteReloadTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   private fleetMissCounts: Record<string, number> = {};
+  private fleetEpoch = 0;
   private scanWatchTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -243,6 +246,75 @@ class AppStore {
 
   get activeEnv(): EnvironmentStatus | null {
     return this.environments.find((e) => e.id === this.envId) ?? null;
+  }
+
+  get anyEnvProbing(): boolean {
+    return Object.values(this.envProbingById).some(Boolean);
+  }
+
+  isEnvProbing(envId: string): boolean {
+    return Boolean(this.envProbingById[envId]);
+  }
+
+  private setEnvProbing(envId: string, probing: boolean) {
+    if (probing) {
+      if (this.envProbingById[envId]) return;
+      this.envProbingById = { ...this.envProbingById, [envId]: true };
+      return;
+    }
+    if (!this.envProbingById[envId]) return;
+    const next = { ...this.envProbingById };
+    delete next[envId];
+    this.envProbingById = next;
+  }
+
+  private clearProbingFor(ids: string[]) {
+    let next: Record<string, boolean> | null = null;
+    for (const id of ids) {
+      if (!this.envProbingById[id]) continue;
+      if (!next) next = { ...this.envProbingById };
+      delete next[id];
+    }
+    if (next) this.envProbingById = next;
+  }
+
+  private computeFleetTotals(hosts: FleetHostOverview[]): FleetTotals {
+    const totals: FleetTotals = {
+      hostsTotal: hosts.length,
+      hostsOnline: 0,
+      stacksTotal: 0,
+      stacksRunning: 0,
+      stacksExited: 0,
+      containersTotal: 0,
+      containersRunning: 0,
+      containersStopped: 0,
+      containersUnhealthy: 0,
+      updatesAvailable: 0,
+      staleStacks: 0,
+    };
+    for (const h of hosts) {
+      if (h.environment.connected) {
+        totals.hostsOnline++;
+      }
+      if (h.overview) {
+        totals.stacksTotal += h.overview.counts.stacksTotal;
+        totals.stacksRunning += h.overview.counts.stacksRunning;
+        totals.stacksExited += h.overview.counts.stacksExited;
+        totals.containersTotal += h.overview.counts.containersTotal;
+        totals.containersRunning += h.overview.counts.containersRunning;
+        totals.containersStopped += h.overview.counts.containersStopped;
+        totals.containersUnhealthy += h.overview.counts.containersUnhealthy;
+        totals.updatesAvailable += h.overview.counts.updatesAvailable;
+      }
+      const staleSet = new Set<string>();
+      for (const c of h.containers ?? []) {
+        if (c.stack && c.state === "running" && c.image.startsWith("sha256:")) {
+          staleSet.add(c.stack);
+        }
+      }
+      totals.staleStacks += staleSet.size;
+    }
+    return totals;
   }
 
   get browserHost(): string {
@@ -511,7 +583,11 @@ class AppStore {
     if (nextId === "all") {
       if (this.route.page === "home") {
         this.disconnectSSE();
-        await this.refreshFleet();
+        if (!this.fleet) {
+          void this.hydrateFleetProgressive();
+        } else {
+          void this.refreshFleet();
+        }
         this.startFleetPolling();
       } else {
         void this.refreshFleet();
@@ -809,27 +885,37 @@ class AppStore {
     resolve?.(accepted);
   }
 
-  async loadEnvironments(applySavedDefault = false) {
+  async loadEnvironments(applySavedDefault = false, probe = true) {
     try {
-      const res = await api.listEnvironments(true);
+      const res = await api.listEnvironments(probe);
       const prevById = new Map(this.environments.map((e) => [e.id, e]));
+      const nextProbing = { ...this.envProbingById };
       this.environments = (res.environments ?? []).map((env) => {
         const prev = prevById.get(env.id);
-        // `probe=false` skips remote network probes and leaves remote `connected` as false;
-        // preserve our last-known live connectivity instead of flashing remote hosts red.
-        if (prev && env.kind === "remote" && !env.connected && prev.connected) {
-          return {
-            ...env,
-            connected: prev.connected,
-            hostName: env.hostName || prev.hostName,
-            dockerVersion: env.dockerVersion || prev.dockerVersion,
-            dockingVersion: env.dockingVersion || prev.dockingVersion,
-            latencyMs: env.latencyMs ?? prev.latencyMs,
-            stacksMountIssue: env.stacksMountIssue ?? prev.stacksMountIssue,
-          };
+        if (probe) {
+          delete nextProbing[env.id];
+        } else if (env.kind === "remote") {
+          if (!prev) {
+            nextProbing[env.id] = true;
+          } else if (!env.connected && prev.connected) {
+            // `probe=false` skips remote network probes and leaves remote `connected` as false;
+            // preserve our last-known live connectivity instead of flashing remote hosts red.
+            return {
+              ...env,
+              connected: prev.connected,
+              hostName: env.hostName || prev.hostName,
+              dockerVersion: env.dockerVersion || prev.dockerVersion,
+              dockingVersion: env.dockingVersion || prev.dockingVersion,
+              latencyMs: env.latencyMs ?? prev.latencyMs,
+              stacksMountIssue: env.stacksMountIssue ?? prev.stacksMountIssue,
+            };
+          } else if (!env.connected && prev.error) {
+            return { ...env, error: prev.error };
+          }
         }
         return env;
       });
+      this.envProbingById = nextProbing;
     } catch {
       return;
     }
@@ -865,11 +951,135 @@ class AppStore {
     }
   }
 
+  private applyFleetHostUpdate(
+    envId: string,
+    updater: (existing: FleetHostOverview) => FleetHostOverview,
+  ) {
+    if (!this.fleet) return;
+    const idx = this.fleet.hosts.findIndex((h) => h.environment.id === envId);
+    if (idx < 0) return;
+    const nextHosts = this.fleet.hosts.map((h, i) => (i === idx ? updater(h) : h));
+    this.fleet = {
+      totals: this.computeFleetTotals(nextHosts),
+      hosts: nextHosts,
+    };
+    const updatedEnv = nextHosts[idx].environment;
+    if (this.environments.some((e) => e.id === envId)) {
+      this.environments = this.environments.map((e) => (e.id === envId ? updatedEnv : e));
+    }
+  }
+
+  /**
+   * Seeds the fleet immediately from DB-backed environments and fetches each host's
+   * snapshot independently in parallel so healthy hosts render without waiting on
+   * unreachable remote hosts.
+   */
+  async hydrateFleetProgressive() {
+    if (!this.hasMultipleHosts || !this.user) return;
+    const startEpoch = this.fleetEpoch;
+
+    if (!this.fleet) {
+      const seedHosts: FleetHostOverview[] = this.environments.map((env) => ({
+        environment: env,
+        overview: null,
+        stacks: [],
+        containers: [],
+      }));
+      this.fleet = {
+        totals: this.computeFleetTotals(seedHosts),
+        hosts: seedHosts,
+      };
+    }
+
+    const targets = [...this.environments];
+    const nextProbing = { ...this.envProbingById };
+    for (const env of targets) {
+      const existing = this.fleet.hosts.find((h) => h.environment.id === env.id);
+      if (!existing?.overview && !existing?.environment.connected) {
+        nextProbing[env.id] = true;
+      }
+    }
+    this.envProbingById = nextProbing;
+    this.fleetLoading = true;
+
+    let remaining = targets.length;
+    const finishOne = (envId: string) => {
+      if (this.fleetEpoch === startEpoch) {
+        this.setEnvProbing(envId, false);
+      }
+      remaining--;
+      if (remaining <= 0 && this.fleetEpoch === startEpoch) {
+        this.fleetLoading = false;
+      }
+    };
+
+    for (const env of targets) {
+      void api
+        .envSnapshot(env.id)
+        .then((snap) => {
+          if (!this.user || this.fleetEpoch !== startEpoch) return;
+          const hostConnected = Boolean(snap.overview?.host?.connected);
+          if (hostConnected) {
+            this.fleetMissCounts[env.id] = 0;
+          }
+          if (env.id === "local" && snap.overview?.build) {
+            this.localBuild = snap.overview.build;
+          }
+          this.applyFleetHostUpdate(env.id, (existing) => ({
+            environment: {
+              ...existing.environment,
+              connected: hostConnected,
+              hostName: snap.overview?.host?.name || existing.environment.hostName,
+              dockerVersion:
+                snap.overview?.host?.dockerVersion || existing.environment.dockerVersion,
+              dockingVersion:
+                snap.overview?.build?.version || existing.environment.dockingVersion,
+              error: snap.overview?.host?.error || "",
+              stacksMountIssue:
+                snap.overview?.host?.stacksMountIssue ?? existing.environment.stacksMountIssue,
+            },
+            overview: snap.overview,
+            stacks: snap.stacks ?? [],
+            containers: snap.containers ?? [],
+            statsHistory: snap.statsHistory,
+          }));
+          finishOne(env.id);
+        })
+        .catch((err) => {
+          if (!this.user || this.fleetEpoch !== startEpoch) return;
+          const msg = err instanceof Error ? err.message : "Host unreachable";
+          this.applyFleetHostUpdate(env.id, (existing) => {
+            if (this.isEnvRestarting(env.id)) {
+              return {
+                ...existing,
+                environment: {
+                  ...existing.environment,
+                  connected: false,
+                  error: "",
+                },
+              };
+            }
+            return {
+              ...existing,
+              environment: {
+                ...existing.environment,
+                connected: false,
+                error: msg,
+              },
+            };
+          });
+          finishOne(env.id);
+        });
+    }
+  }
+
   async refreshFleet() {
     if (!this.hasMultipleHosts) return;
     this.fleetLoading = true;
     try {
       const data = await api.fleetOverview();
+      if (!this.user) return;
+      this.fleetEpoch++;
       // Preserve last-known state for hosts that are mid-restart, or that suffer
       // a single transient probe timeout (e.g. while running heavy Grype scans).
       if (data.hosts) {
@@ -898,6 +1108,8 @@ class AppStore {
           }
           return h;
         });
+        this.clearProbingFor(data.hosts.map((h) => h.environment.id));
+        data.totals = this.computeFleetTotals(data.hosts);
       }
       this.fleet = data;
       // Keep environments list fresh with latest live status from fleet
@@ -949,18 +1161,19 @@ class AppStore {
   }
 
   async bootstrapAfterAuth() {
-    await this.loadEnvironments(true);
+    await this.loadEnvironments(true, false);
     if (this.hasMultipleHosts) {
       if (this.isAllHosts) {
-        await Promise.all([this.refreshFleet(), this.refreshSingleHost(this.activeConcreteEnvId)]);
+        void this.hydrateFleetProgressive();
+        void this.refreshSingleHost(this.activeConcreteEnvId);
         this.startFleetPolling();
       } else {
-        await this.refreshSingleHost(this.activeConcreteEnvId);
+        void this.refreshSingleHost(this.activeConcreteEnvId);
         this.connectSSE(this.activeConcreteEnvId);
         void this.refreshFleet(); // Populate command palette across all hosts
       }
     } else {
-      await this.refreshSingleHost("local");
+      void this.refreshSingleHost("local");
       this.connectSSE("local");
     }
   }
@@ -998,6 +1211,9 @@ class AppStore {
     this.user = null;
     this.environments = [];
     this.fleet = null;
+    this.fleetLoading = false;
+    this.envProbingById = {};
+    this.fleetEpoch++;
     this.selectedEnvId = "local";
     this.activeConcreteEnvId = "local";
     this.stacks = [];
@@ -1042,6 +1258,7 @@ class AppStore {
       // even when fleet polling is paused on System / Settings views.
       if (ov.value.host?.connected) {
         this.fleetMissCounts[targetEnvId] = 0;
+        this.setEnvProbing(targetEnvId, false);
         const idx = this.environments.findIndex((e) => e.id === targetEnvId);
         if (idx >= 0 && !this.environments[idx].connected) {
           this.environments = this.environments.map((e) =>
